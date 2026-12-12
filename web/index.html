@@ -18,6 +18,10 @@
         <p>Backtests 8 strategies on every stock and picks the one most likely to win</p>
       </div>
     </div>
+    <nav class="nav">
+      <a href="#/" data-nav="picks">Top picks</a>
+      <a href="#/paper" data-nav="paper">Paper portfolio</a>
+    </nav>
     <form id="searchForm" class="search" autocomplete="off">
       <input id="symbolInput" list="symbolList" placeholder="Analyze a stock, e.g. RELIANCE" aria-label="NSE symbol" />
       <datalist id="symbolList"></datalist>
@@ -47,7 +51,11 @@
     </section>
 
     <section id="detail" class="detail" hidden></section>
+
+    <section id="paperSection" hidden></section>
   </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <footer>
     <p><strong>Disclaimer:</strong> for education only, not investment advice. Win chance is based on how each strategy

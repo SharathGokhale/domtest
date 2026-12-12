@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -16,8 +16,12 @@ const inr = (v) => (v == null ? '–' : '₹' + Number(v).toLocaleString('en-IN'
 const pct = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${Number(v).toFixed(2)}%`);
 const winColor = (v) => (v >= 60 ? C.pos : v >= 50 ? C.warn : C.neg);
 
-async function getJSON(base, path) {
-  const res = await fetch(base.replace(/\/$/, '') + path);
+async function postJSON(base, path, data = {}) {
+  return getJSON(base, path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+}
+
+async function getJSON(base, path, opts) {
+  const res = await fetch(base.replace(/\/$/, '') + path, opts);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
   return body;
@@ -27,16 +31,28 @@ export default function App() {
   const [api, setApi] = useState(DEFAULT_API);
   const [symbol, setSymbol] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [tab, setTab] = useState('picks');
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={s.root} edges={['top', 'left', 'right']}>
+      <SafeAreaView style={s.root} edges={['top', 'left', 'right', 'bottom']}>
         <StatusBar style="light" />
-        {symbol ? (
-          <Detail api={api} symbol={symbol} onBack={() => setSymbol(null)} />
-        ) : (
-          <Picks api={api} onOpen={setSymbol} onSettings={() => setShowSettings((v) => !v)}
-            settings={showSettings && <Settings api={api} onSave={(v) => { setApi(v); setShowSettings(false); }} />} />
-        )}
+        <View style={{ flex: 1 }}>
+          {symbol ? (
+            <Detail api={api} symbol={symbol} onBack={() => setSymbol(null)} />
+          ) : tab === 'paper' ? (
+            <Portfolio api={api} onOpen={setSymbol} />
+          ) : (
+            <Picks api={api} onOpen={setSymbol} onSettings={() => setShowSettings((v) => !v)}
+              settings={showSettings && <Settings api={api} onSave={(v) => { setApi(v); setShowSettings(false); }} />} />
+          )}
+        </View>
+        <View style={s.tabbar}>
+          {[['picks', 'Top picks'], ['paper', 'Paper portfolio']].map(([k, label]) => (
+            <Pressable key={k} style={s.tab} onPress={() => { setSymbol(null); setTab(k); }}>
+              <Text style={{ color: tab === k && !symbol ? C.accent : C.muted, fontWeight: '600' }}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -176,12 +192,12 @@ function Detail({ api, symbol, onBack }) {
       <Pressable onPress={onBack} hitSlop={10}><Text style={{ color: C.accent, marginBottom: 12, fontSize: 15 }}>← Back</Text></Pressable>
       {error && <Text style={s.error}>{error}</Text>}
       {!a && !error && <ActivityIndicator color={C.accent} style={{ marginTop: 40 }} />}
-      {a && <DetailBody a={a} />}
+      {a && <DetailBody a={a} paperBox={<PaperTradeBox api={api} a={a} />} />}
     </ScrollView>
   );
 }
 
-function DetailBody({ a }) {
+function DetailBody({ a, paperBox }) {
   const q = a.quote, t = a.tradePlan, st = a.strategy;
   return (
     <View style={{ gap: 12 }}>
@@ -229,6 +245,8 @@ function DetailBody({ a }) {
         <Text style={[s.mutedSm, { marginTop: 10 }]}>{t.note}</Text>
       </View>
 
+      {paperBox}
+
       <View style={s.panel}>
         <Text style={s.h3}>Last 120 sessions</Text>
         <Spark points={a.chart.map((p) => p.close)} stop={t.stoploss} target={t.target1} />
@@ -264,6 +282,154 @@ function DetailBody({ a }) {
   );
 }
 
+function PaperTradeBox({ api, a }) {
+  const [preview, setPreview] = useState(null);
+  const [qty, setQty] = useState('');
+  const [risk, setRisk] = useState('1');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      const p = await getJSON(api, `/api/paper/preview?symbol=${encodeURIComponent(a.symbol)}&riskPct=${Number(risk) || 1}`);
+      setPreview(p); setQty(String(p.qty)); setError(null);
+    } catch (e) { setError(e.message); }
+  }, [api, a.symbol, risk]);
+  useEffect(() => { load(); }, [load]);
+
+  const n = Number(qty) || 0;
+  const buy = async () => {
+    setBusy(true);
+    try {
+      const r = await postJSON(api, '/api/paper/orders', { symbol: a.symbol, qty: n });
+      Alert.alert('Paper order filled', `Bought ${r.position.qty} × ${r.position.symbol} at ${inr(r.position.entry)}`);
+      load();
+    } catch (e) { Alert.alert('Order rejected', e.message); }
+    setBusy(false);
+  };
+
+  return (
+    <View style={s.panel}>
+      <Text style={s.h3}>Paper trade</Text>
+      {error && <Text style={s.error}>{error}</Text>}
+      {preview && (preview.alreadyHeld ? (
+        <Text style={s.mutedSm}>You already hold {a.symbol} in your paper portfolio.</Text>
+      ) : (
+        <>
+          <View style={[s.row, { gap: 8, alignItems: 'flex-end' }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.label}>Risk %</Text>
+              <TextInput value={risk} onChangeText={setRisk} onEndEditing={load} keyboardType="decimal-pad" style={s.input} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.label}>Quantity</Text>
+              <TextInput value={qty} onChangeText={setQty} keyboardType="number-pad" style={s.input} />
+            </View>
+            <Pressable disabled={busy || n < 1} onPress={buy} style={[s.btn, { backgroundColor: C.pos, opacity: busy || n < 1 ? 0.5 : 1 }]}>
+              <Text style={s.btnText}>Buy (paper)</Text>
+            </Pressable>
+          </View>
+          <Text style={[s.mutedSm, { marginTop: 8 }]}>
+            Cost {inr(n * preview.entry)} · max loss <Text style={{ color: C.neg }}>{inr(n * (preview.entry - preview.stoploss))}</Text> ·
+            profit at target <Text style={{ color: C.pos }}>{inr(n * (preview.target - preview.entry))}</Text> · cash {inr(preview.cash)}
+          </Text>
+          {a.action !== 'BUY' && <Text style={[s.mutedSm, { color: C.warn, marginTop: 6 }]}>No fresh signal on this stock ({a.action}).</Text>}
+        </>
+      ))}
+    </View>
+  );
+}
+
+function Portfolio({ api, onOpen }) {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getJSON(api, '/api/paper');
+      setD(data); setError(null);
+      if (data.justClosed?.length) {
+        Alert.alert('Positions closed', data.justClosed.map((t) => `${t.symbol}: ${t.reason} at ${inr(t.exit)} (${inr(t.pnl)})`).join('\n'));
+      }
+    } catch (e) { setError(e.message); }
+    setLoading(false);
+  }, [api]);
+  useEffect(() => { load(); }, [load]);
+
+  const exit = (p) => Alert.alert(`Exit ${p.symbol}?`, 'Close this paper position at the latest price.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Exit', style: 'destructive', onPress: async () => {
+      try { const { trade } = await postJSON(api, `/api/paper/positions/${p.id}/close`); Alert.alert('Closed', `${trade.symbol}: ${inr(trade.pnl)}`); load(); }
+      catch (e) { Alert.alert('Error', e.message); }
+    } },
+  ]);
+  const reset = () => Alert.alert('Reset paper account?', 'Deletes all positions and history and starts again with ₹10,00,000.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Reset', style: 'destructive', onPress: async () => { await postJSON(api, '/api/paper/reset', { capital: 1000000 }).catch((e) => Alert.alert('Error', e.message)); load(); } },
+  ]);
+  const pc = (v) => ({ color: v >= 0 ? C.pos : C.neg });
+
+  return (
+    <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={loading && !!d} onRefresh={load} tintColor={C.accent} />}>
+      <View style={[s.rowBetween, { marginBottom: 12 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.title}>Paper portfolio</Text>
+          <Text style={s.mutedSm}>Virtual money · no real orders</Text>
+        </View>
+        <Pressable onPress={reset}><Text style={{ color: C.neg }}>Reset</Text></Pressable>
+      </View>
+      {error && <Text style={s.error}>{error}</Text>}
+      {!d && !error && <ActivityIndicator color={C.accent} style={{ marginTop: 40 }} />}
+      {d && (
+        <View style={{ gap: 12 }}>
+          <View style={s.levels}>
+            <Level label="Equity" value={inr(d.equity)} />
+            <Level label="Total P&L" value={`${inr(d.totalPnl)} (${pct(d.totalPnlPct)})`} color={pc(d.totalPnl).color} />
+            <Level label="Realised" value={inr(d.realizedPnl)} color={pc(d.realizedPnl).color} />
+            <Level label="Unrealised" value={inr(d.unrealizedPnl)} color={pc(d.unrealizedPnl).color} />
+            <Level label="Cash" value={inr(d.cash)} />
+            <Level label={`Win rate (${d.closedTrades} closed)`} value={d.winRate == null ? '–' : `${d.winRate}% vs ${d.predictedWinRate}% exp.`} />
+          </View>
+
+          <View style={s.panel}>
+            <Text style={s.h3}>Open positions ({d.positions.length})</Text>
+            {!d.positions.length && <Text style={s.mutedSm}>No open positions. Open a stock from Top picks and tap "Buy (paper)".</Text>}
+            {d.positions.map((p) => (
+              <View key={p.id} style={s.tableRow}>
+                <View style={s.rowBetween}>
+                  <Pressable onPress={() => onOpen(p.symbol)}><Text style={[s.sym, { color: C.accent }]}>{p.symbol}</Text></Pressable>
+                  <Text style={[{ fontWeight: '700' }, pc(p.pnl)]}>{inr(p.pnl)} ({pct(p.pnlPct)})</Text>
+                </View>
+                <Text style={s.mutedSm}>{p.qty} @ {inr(p.entry)} · LTP {inr(p.lastPrice)} · SL {inr(p.stoploss)} · T {inr(p.target)}</Text>
+                <View style={[s.rowBetween, { marginTop: 4 }]}>
+                  <Text style={s.mutedSm}>{p.strategy} · {p.entryDate}</Text>
+                  <Pressable onPress={() => exit(p)}><Text style={{ color: C.neg, fontWeight: '600' }}>Exit</Text></Pressable>
+                </View>
+              </View>
+            ))}
+          </View>
+
+          <View style={s.panel}>
+            <Text style={s.h3}>Closed trades ({d.trades.length})</Text>
+            {!d.trades.length && <Text style={s.mutedSm}>No closed trades yet.</Text>}
+            {d.trades.map((t) => (
+              <View key={t.id} style={s.tableRow}>
+                <View style={s.rowBetween}>
+                  <Text style={s.sym}>{t.symbol} <Text style={[s.mutedSm, { textTransform: 'uppercase' }]}>{t.reason}</Text></Text>
+                  <Text style={[{ fontWeight: '700' }, pc(t.pnl)]}>{inr(t.pnl)}</Text>
+                </View>
+                <Text style={s.mutedSm}>{t.qty} · {inr(t.entry)} → {inr(t.exit)} · {t.entryDate} → {t.exitDate}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
 function KV({ rows }) {
   return (
     <View style={{ marginTop: 12, gap: 6 }}>
@@ -292,6 +458,8 @@ function Spark({ points, stop, target }) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
+  tabbar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.panel },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 14 },
   page: { padding: 16, paddingBottom: 40 },
   topRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   title: { color: C.text, fontSize: 20, fontWeight: '700' },

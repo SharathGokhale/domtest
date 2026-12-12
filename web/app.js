@@ -7,8 +7,21 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let scanData = null;
 let filter = 'ALL';
 
-async function getJSON(path) {
-  const res = await fetch(API + path);
+function toast(msg, isErr = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast' + (isErr ? ' err' : '');
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 4000);
+}
+
+async function postJSON(path, data = {}) {
+  return getJSON(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+}
+
+async function getJSON(path, opts) {
+  const res = await fetch(API + path, opts);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
   return body;
@@ -138,6 +151,18 @@ async function showDetail(symbol) {
         <p class="note">${esc(t.note)}</p>
       </section>
 
+      <section class="panel span-12" id="paperPanel">
+        <h3>Paper trade ${esc(a.symbol)}</h3>
+        <div class="paper-box">
+          <div class="row">
+            <label>Risk per trade (% of capital)<input id="riskPct" type="number" min="0.1" max="10" step="0.1" value="1" /></label>
+            <label>Quantity<input id="qty" type="number" min="1" step="1" /></label>
+            <button class="btn buy" id="paperBuy" disabled>Buy (paper)</button>
+          </div>
+          <p class="muted small" id="paperInfo">Calculating position size…</p>
+        </div>
+      </section>
+
       <section class="panel span-12">
         <h3>Price (last 120 sessions)</h3>
         ${chartSVG(a)}
@@ -188,7 +213,116 @@ async function showDetail(symbol) {
       </section>
     </div>`;
   setRing($('.win .ring', el), a.winChancePct);
-  $('.back', el).onclick = () => (location.hash = '');
+  $('.back', el).onclick = () => history.length > 1 ? history.back() : (location.hash = '');
+  initPaperPanel(a);
+}
+
+async function initPaperPanel(a) {
+  const info = $('#paperInfo'), qtyIn = $('#qty'), riskIn = $('#riskPct'), buy = $('#paperBuy');
+  let preview = null;
+  const describe = () => {
+    const qty = Number(qtyIn.value) || 0;
+    const loss = qty * (preview.entry - preview.stoploss);
+    const gain = qty * (preview.target - preview.entry);
+    info.innerHTML = `Buy <b>${qty}</b> shares at ${inr(preview.entry)} = <b>${inr(qty * preview.entry)}</b> ·
+      max loss at stoploss <span class="neg">${inr(loss)}</span> · profit at target <span class="pos">${inr(gain)}</span> ·
+      virtual cash available ${inr(preview.cash)}` +
+      (a.action !== 'BUY' ? `<br><span style="color:var(--warn)">Heads up: this stock has no fresh signal (${esc(a.action)}). Paper trading it tests a setup the strategy hasn't triggered.</span>` : '');
+    buy.disabled = qty < 1 || preview.alreadyHeld;
+    if (preview.alreadyHeld) info.innerHTML = `You already hold ${esc(a.symbol)} in your paper portfolio. <a href="#/paper">View portfolio</a>`;
+  };
+  const load = async () => {
+    try {
+      preview = await getJSON(`/api/paper/preview?symbol=${encodeURIComponent(a.symbol)}&riskPct=${Number(riskIn.value) || 1}`);
+      qtyIn.value = preview.qty;
+      describe();
+    } catch (e) { info.textContent = e.message; }
+  };
+  riskIn.addEventListener('change', load);
+  qtyIn.addEventListener('input', () => preview && describe());
+  buy.addEventListener('click', async () => {
+    buy.disabled = true;
+    try {
+      const r = await postJSON('/api/paper/orders', { symbol: a.symbol, qty: Number(qtyIn.value) });
+      toast(`Paper bought ${r.position.qty} × ${r.position.symbol} at ${inr(r.position.entry)}`);
+      await load();
+    } catch (e) { toast(e.message, true); buy.disabled = false; }
+  });
+  load();
+}
+
+// ---------- Paper portfolio ----------
+async function showPaper() {
+  const el = $('#paperSection');
+  el.hidden = false;
+  if (!el.innerHTML) el.innerHTML = '<div class="skeleton" style="height:300px"></div>';
+  let d;
+  try { d = await getJSON('/api/paper'); } catch (e) { el.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  for (const t of d.justClosed || []) toast(`${t.symbol} hit ${t.reason} - closed at ${inr(t.exit)} (${t.pnl >= 0 ? '+' : ''}${inr(t.pnl)})`, t.pnl < 0);
+  const cls = (v) => (v >= 0 ? 'pos' : 'neg');
+  const signed = (v) => `${v >= 0 ? '+' : '−'}${inr(Math.abs(v))}`;
+  el.innerHTML = `
+    <div class="section-head">
+      <div>
+        <h2>Paper portfolio</h2>
+        <p class="muted">Virtual money only - no real orders are placed. Started ${new Date(d.createdAt).toLocaleDateString('en-IN')} with ${inr(d.startingCapital)}.
+          Stoploss and target exits are checked against daily candles each time this page loads.</p>
+      </div>
+      <div class="filters"><button class="btn ghost" id="paperRefresh">↻ Refresh</button><button class="btn ghost" id="paperReset">Reset account</button></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>Total equity</span><b>${inr(d.equity)}</b></div>
+      <div class="stat"><span>Total P&amp;L</span><b class="${cls(d.totalPnl)}">${signed(d.totalPnl)} <small>(${pct(d.totalPnlPct)})</small></b></div>
+      <div class="stat"><span>Realised P&amp;L</span><b class="${cls(d.realizedPnl)}">${signed(d.realizedPnl)}</b></div>
+      <div class="stat"><span>Unrealised P&amp;L</span><b class="${cls(d.unrealizedPnl)}">${signed(d.unrealizedPnl)}</b></div>
+      <div class="stat"><span>Virtual cash</span><b>${inr(d.cash)}</b></div>
+      <div class="stat"><span>Your win rate</span><b>${d.winRate == null ? '–' : d.winRate + '%'}</b><span>${d.wins}W / ${d.losses}L of ${d.closedTrades} closed</span></div>
+      <div class="stat"><span>Strategies predicted</span><b>${d.predictedWinRate == null ? '–' : d.predictedWinRate + '%'}</b><span>avg win chance of closed trades</span></div>
+    </div>
+
+    <section class="panel" style="margin-bottom:14px">
+      <h3>Open positions (${d.positions.length})</h3>
+      ${d.positions.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Stock</th><th>Qty</th><th>Entry</th><th>LTP</th><th>Stoploss</th><th>Target</th><th>P&amp;L</th><th>Strategy</th><th>Opened</th><th></th></tr></thead>
+        <tbody>${d.positions.map((p) => `<tr>
+          <td><a href="#/stock/${encodeURIComponent(p.symbol)}">${esc(p.symbol)}</a></td><td>${p.qty}</td><td>${inr(p.entry)}</td>
+          <td>${inr(p.lastPrice)}</td><td class="neg">${inr(p.stoploss)}</td><td class="pos">${inr(p.target)}</td>
+          <td class="${cls(p.pnl)}">${signed(p.pnl)}<br><small>${pct(p.pnlPct)}</small></td>
+          <td style="text-align:left">${esc(p.strategy || '–')}<br><small class="muted">${p.winChancePct ?? '–'}% win chance</small></td>
+          <td>${esc(p.entryDate)}</td>
+          <td><button class="btn danger" data-close="${p.id}">Exit</button></td></tr>`).join('')}
+        </tbody></table></div>` : '<p class="muted">No open positions. Open a stock from <a href="#/" style="color:var(--accent)">Top picks</a> and use "Buy (paper)".</p>'}
+    </section>
+
+    <section class="panel">
+      <h3>Closed trades (${d.trades.length})</h3>
+      ${d.trades.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Stock</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Exit reason</th><th>P&amp;L</th><th>Strategy</th><th>Dates</th></tr></thead>
+        <tbody>${d.trades.map((t) => `<tr>
+          <td>${esc(t.symbol)}</td><td>${t.qty}</td><td>${inr(t.entry)}</td><td>${inr(t.exit)}</td>
+          <td><span class="reason ${esc(t.reason)}">${esc(t.reason)}</span></td>
+          <td class="${cls(t.pnl)}">${signed(t.pnl)}<br><small>${pct(t.pnlPct)}</small></td>
+          <td style="text-align:left">${esc(t.strategy || '–')}</td>
+          <td>${esc(t.entryDate)} → ${esc(t.exitDate)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<p class="muted">No closed trades yet.</p>'}
+    </section>`;
+
+  $('#paperRefresh').onclick = showPaper;
+  $('#paperReset').onclick = async () => {
+    const cap = prompt('Reset the paper account. All positions and history will be deleted.\nStarting capital (₹):', '1000000');
+    if (cap == null) return;
+    try { await postJSON('/api/paper/reset', { capital: Number(cap) }); toast('Paper account reset'); showPaper(); }
+    catch (e) { toast(e.message, true); }
+  };
+  el.querySelectorAll('[data-close]').forEach((b) => (b.onclick = async () => {
+    if (!confirm('Exit this paper position at the latest price?')) return;
+    b.disabled = true;
+    try {
+      const { trade } = await postJSON(`/api/paper/positions/${b.dataset.close}/close`);
+      toast(`Closed ${trade.symbol} at ${inr(trade.exit)}: ${signed(trade.pnl)}`, trade.pnl < 0);
+      showPaper();
+    } catch (e) { toast(e.message, true); b.disabled = false; }
+  }));
 }
 
 function chartSVG(a) {
@@ -211,8 +345,14 @@ function chartSVG(a) {
 // ---------- Routing & wiring ----------
 function route() {
   const m = location.hash.match(/^#\/stock\/(.+)$/);
-  if (m) showDetail(decodeURIComponent(m[1]));
-  else { $('#detail').hidden = true; $('#picksSection').hidden = false; loadScan(); }
+  const view = m ? 'detail' : location.hash === '#/paper' ? 'paper' : 'picks';
+  $('#picksSection').hidden = view !== 'picks';
+  $('#detail').hidden = view !== 'detail';
+  $('#paperSection').hidden = view !== 'paper';
+  document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === view));
+  if (view === 'detail') showDetail(decodeURIComponent(m[1]));
+  else if (view === 'paper') showPaper();
+  else loadScan();
 }
 
 $('#searchForm').addEventListener('submit', (e) => {

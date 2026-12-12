@@ -2,3 +2,4 @@ node_modules/
 mobile/node_modules/
 mobile/.expo/
 .DS_Store
+data/

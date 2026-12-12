@@ -1,5 +1,5 @@
 // Offline shell cache; API calls always go to the network (fall back to last response).
-const CACHE = 'nse-picker-v1';
+const CACHE = 'nse-picker-v2';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/icon.svg', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))));
 self.addEventListener('activate', (e) => e.waitUntil(

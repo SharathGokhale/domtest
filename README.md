@@ -66,6 +66,24 @@ npx expo start                  # scan the QR code with the Expo Go app
 You can also change the server address inside the app (⚙︎ icon). To build store binaries, use
 [EAS Build](https://docs.expo.dev/build/introduction/): `npx eas build -p android`.
 
+## Paper trading
+
+Try the strategies with virtual money before trading for real. Both the web app and the mobile app use the same
+paper account, which the server stores in `data/paper-account.json`.
+
+- Starts with **₹10,00,000** of virtual cash. You can reset it at any time with a different starting amount.
+- On a stock's page, **Buy (paper)** buys at the latest price, with the stoploss and target 1 from the trade plan.
+- **Position size** is chosen so that hitting the stoploss loses your chosen risk % of equity (1% by default). It
+  is capped by your available cash. You can change the quantity by hand.
+- **Automatic exits** use the backtester's rules. Every time the portfolio loads, open positions are checked against
+  the daily candles since entry, and close at the stoploss, the target, or the strategy's maximum holding period.
+  If a candle touches both the stoploss and the target, it counts as a stoploss.
+- About 0.075% per side is charged for costs (brokerage, STT and charges).
+- The portfolio compares **your actual win rate** with **the win chance the strategies predicted**. This shows
+  whether the backtests hold up on new data.
+
+Settings: `PAPER_CAPITAL` (starting cash for a new account) and `PAPER_FILE` (where the account file is stored).
+
 ## API
 
 | Endpoint | Description |
@@ -74,6 +92,11 @@ You can also change the server address inside the app (⚙︎ icon). To build st
 | `GET /api/analyze/:symbol` | Full analysis of one NSE symbol, e.g. `/api/analyze/RELIANCE` |
 | `GET /api/stocks` | The scan universe |
 | `GET /api/strategies` | Strategy definitions |
+| `GET /api/paper` | Paper account summary, positions and trades (runs automatic exits first) |
+| `GET /api/paper/preview?symbol=X&riskPct=1` | Suggested quantity, cost and maximum loss for a paper buy |
+| `POST /api/paper/orders` `{symbol, qty?, riskPct?, stoploss?, target?}` | Open a paper position |
+| `POST /api/paper/positions/:id/close` | Exit a paper position at the latest price |
+| `POST /api/paper/reset` `{capital}` | Reset the paper account |
 
 ## How the strategy is chosen
 
