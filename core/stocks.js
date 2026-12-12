@@ -1,0 +1,82 @@
+// Default scan universe: large-cap NSE stocks (NIFTY 50 constituents).
+// Index membership changes over time - edit this list as needed.
+// Yahoo Finance symbols are `${symbol}.NS` for NSE.
+
+export const STOCKS = [
+  { symbol: 'RELIANCE', name: 'Reliance Industries', sector: 'Energy' },
+  { symbol: 'TCS', name: 'Tata Consultancy Services', sector: 'IT' },
+  { symbol: 'HDFCBANK', name: 'HDFC Bank', sector: 'Banking' },
+  { symbol: 'ICICIBANK', name: 'ICICI Bank', sector: 'Banking' },
+  { symbol: 'INFY', name: 'Infosys', sector: 'IT' },
+  { symbol: 'BHARTIARTL', name: 'Bharti Airtel', sector: 'Telecom' },
+  { symbol: 'SBIN', name: 'State Bank of India', sector: 'Banking' },
+  { symbol: 'ITC', name: 'ITC', sector: 'FMCG' },
+  { symbol: 'LT', name: 'Larsen & Toubro', sector: 'Infrastructure' },
+  { symbol: 'HINDUNILVR', name: 'Hindustan Unilever', sector: 'FMCG' },
+  { symbol: 'KOTAKBANK', name: 'Kotak Mahindra Bank', sector: 'Banking' },
+  { symbol: 'AXISBANK', name: 'Axis Bank', sector: 'Banking' },
+  { symbol: 'BAJFINANCE', name: 'Bajaj Finance', sector: 'Financial Services' },
+  { symbol: 'BAJAJFINSV', name: 'Bajaj Finserv', sector: 'Financial Services' },
+  { symbol: 'MARUTI', name: 'Maruti Suzuki', sector: 'Automobile' },
+  { symbol: 'M&M', name: 'Mahindra & Mahindra', sector: 'Automobile' },
+  { symbol: 'BAJAJ-AUTO', name: 'Bajaj Auto', sector: 'Automobile' },
+  { symbol: 'EICHERMOT', name: 'Eicher Motors', sector: 'Automobile' },
+  { symbol: 'HEROMOTOCO', name: 'Hero MotoCorp', sector: 'Automobile' },
+  { symbol: 'SUNPHARMA', name: 'Sun Pharmaceutical', sector: 'Pharma' },
+  { symbol: 'CIPLA', name: 'Cipla', sector: 'Pharma' },
+  { symbol: 'DRREDDY', name: "Dr. Reddy's Laboratories", sector: 'Pharma' },
+  { symbol: 'APOLLOHOSP', name: 'Apollo Hospitals', sector: 'Healthcare' },
+  { symbol: 'HCLTECH', name: 'HCL Technologies', sector: 'IT' },
+  { symbol: 'WIPRO', name: 'Wipro', sector: 'IT' },
+  { symbol: 'TECHM', name: 'Tech Mahindra', sector: 'IT' },
+  { symbol: 'TITAN', name: 'Titan Company', sector: 'Consumer' },
+  { symbol: 'TRENT', name: 'Trent', sector: 'Consumer' },
+  { symbol: 'ASIANPAINT', name: 'Asian Paints', sector: 'Consumer' },
+  { symbol: 'NESTLEIND', name: 'Nestle India', sector: 'FMCG' },
+  { symbol: 'TATACONSUM', name: 'Tata Consumer Products', sector: 'FMCG' },
+  { symbol: 'ULTRACEMCO', name: 'UltraTech Cement', sector: 'Cement' },
+  { symbol: 'GRASIM', name: 'Grasim Industries', sector: 'Cement' },
+  { symbol: 'TATASTEEL', name: 'Tata Steel', sector: 'Metals' },
+  { symbol: 'JSWSTEEL', name: 'JSW Steel', sector: 'Metals' },
+  { symbol: 'HINDALCO', name: 'Hindalco Industries', sector: 'Metals' },
+  { symbol: 'COALINDIA', name: 'Coal India', sector: 'Energy' },
+  { symbol: 'ONGC', name: 'Oil & Natural Gas Corp', sector: 'Energy' },
+  { symbol: 'NTPC', name: 'NTPC', sector: 'Power' },
+  { symbol: 'POWERGRID', name: 'Power Grid Corp', sector: 'Power' },
+  { symbol: 'ADANIENT', name: 'Adani Enterprises', sector: 'Conglomerate' },
+  { symbol: 'ADANIPORTS', name: 'Adani Ports & SEZ', sector: 'Infrastructure' },
+  { symbol: 'BEL', name: 'Bharat Electronics', sector: 'Defence' },
+  { symbol: 'HDFCLIFE', name: 'HDFC Life Insurance', sector: 'Insurance' },
+  { symbol: 'SBILIFE', name: 'SBI Life Insurance', sector: 'Insurance' },
+  { symbol: 'INDUSINDBK', name: 'IndusInd Bank', sector: 'Banking' },
+  { symbol: 'SHRIRAMFIN', name: 'Shriram Finance', sector: 'Financial Services' },
+  { symbol: 'JIOFIN', name: 'Jio Financial Services', sector: 'Financial Services' },
+  { symbol: 'ETERNAL', name: 'Eternal (Zomato)', sector: 'Consumer Tech' },
+];
+
+// General sector-level considerations (qualitative, not stock-specific advice).
+export const SECTOR_NOTES = {
+  Banking: { pro: 'Banks benefit from India\'s credit growth and rising formalisation', con: 'Sensitive to RBI rate decisions and asset-quality cycles' },
+  'Financial Services': { pro: 'Structural tailwind from under-penetrated consumer and retail credit', con: 'Higher funding-cost and regulatory risk than banks' },
+  IT: { pro: 'Export earnings benefit from a weaker rupee; strong cash generation', con: 'Dependent on US/European tech spending and client budgets' },
+  Energy: { pro: 'Essential-demand business with large scale', con: 'Exposed to crude oil prices and government pricing policy' },
+  FMCG: { pro: 'Defensive, stable demand through economic cycles', con: 'Rich valuations and sensitivity to rural demand and input costs' },
+  Automobile: { pro: 'Rising incomes support long-term vehicle demand', con: 'Cyclical; affected by fuel prices, interest rates and EV transition' },
+  Pharma: { pro: 'Defensive sector with export and US generics opportunity', con: 'US FDA regulatory actions and pricing pressure can hit earnings' },
+  Healthcare: { pro: 'Long runway from under-served healthcare demand', con: 'Capital-intensive expansion; valuations usually high' },
+  Telecom: { pro: 'Consolidated market with improving pricing power', con: 'Heavy capex and spectrum payment obligations' },
+  Infrastructure: { pro: 'Beneficiary of government capex and infrastructure push', con: 'Execution delays and working-capital intensity' },
+  Consumer: { pro: 'Plays on India\'s discretionary consumption growth', con: 'Premium valuations leave little room for earnings misses' },
+  'Consumer Tech': { pro: 'High-growth digital consumption platform', con: 'Volatile; profitability still maturing, competitive market' },
+  Cement: { pro: 'Demand driven by housing and infrastructure build-out', con: 'Cyclical pricing and high fuel/power costs' },
+  Metals: { pro: 'Strong operating leverage when commodity prices rise', con: 'Highly cyclical; driven by global (China) demand and prices' },
+  Power: { pro: 'Stable regulated returns and rising electricity demand', con: 'Regulated returns cap upside; capex-heavy' },
+  Conglomerate: { pro: 'Diversified exposure to multiple growth businesses', con: 'Complex structure and elevated debt/governance scrutiny' },
+  Defence: { pro: 'Strong order book from defence indigenisation push', con: 'Dependent on government orders; valuations can run ahead' },
+  Insurance: { pro: 'Low insurance penetration offers a long growth runway', con: 'Regulatory changes on products and commissions affect margins' },
+};
+
+export function findStock(symbol) {
+  const s = String(symbol).toUpperCase().replace(/\.NS$/, '');
+  return STOCKS.find((x) => x.symbol === s) || { symbol: s, name: s, sector: 'Other' };
+}
