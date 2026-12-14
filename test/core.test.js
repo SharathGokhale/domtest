@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { sma, ema, rsi, atr } from '../core/indicators.js';
 import { backtest } from '../core/backtest.js';
 import { analyzeStock, rankPicks } from '../core/analyzer.js';
-import { demoCandles } from '../server/data.js';
+import { demoCandles } from '../core/demo.js';
 
 test('sma / ema basics', () => {
   assert.deepEqual(sma([1, 2, 3, 4], 2), [null, 1.5, 2.5, 3.5]);
@@ -53,4 +53,11 @@ test('rankPicks puts BUY signals first', () => {
 
 test('rejects too-short history', () => {
   assert.throws(() => analyzeStock('X', demoCandles('X').slice(0, 100)), /Not enough/);
+});
+
+test('demo prices for a date do not change as days pass', () => {
+  const a = demoCandles('INFY', 500, new Date(2026, 11, 10));
+  const b = demoCandles('INFY', 500, new Date(2026, 11, 14));
+  const pick = (arr) => arr.find((c) => c.date === '2026-12-09').close;
+  assert.equal(pick(a), pick(b));
 });

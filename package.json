@@ -6,8 +6,14 @@
   "scripts": {
     "start": "node server/index.js",
     "demo": "DATA_SOURCE=demo node server/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build:standalone": "node scripts/build-standalone.mjs"
   },
-  "engines": { "node": ">=18" },
-  "license": "MIT"
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }

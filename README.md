@@ -17,6 +17,14 @@ history**, and pick the strategy with the best track record. For every stock you
 > **Disclaimer:** for education only, not investment advice. The win chance comes from historical backtests, and past
 > performance does not guarantee future results.
 
+## Live links
+
+- **Online preview (demo prices):** https://claude.ai/artifact/8nNtFd4WHakMWsSCbzMUun
+  The whole app, including the analysis engine and paper trading, runs inside the page on synthetic prices. It's a
+  claude.ai artifact, so it's private to its owner until shared. To rebuild it, run `npm install && npm run
+  build:standalone`, which writes `dist/standalone.html`.
+- **Full app with live prices:** deploy the server (see *Deploy for free* below).
+
 ## Project layout
 
 ```
@@ -83,6 +91,21 @@ paper account, which the server stores in `data/paper-account.json`.
   whether the backtests hold up on new data.
 
 Settings: `PAPER_CAPITAL` (starting cash for a new account) and `PAPER_FILE` (where the account file is stored).
+
+## Deploy for free
+
+The server has no runtime dependencies, so any Node host works.
+
+**Render (easiest):** push this repo to GitHub, then in Render go to **New → Blueprint** and choose the repo.
+`render.yaml` sets everything up, and you get a `https://<name>.onrender.com` link.
+- On the free plan the app sleeps when idle, so the first visit after a quiet spell takes about 30–60 seconds.
+- Render's free disk is wiped on every restart and deploy, so the paper-trading account resets. For a lasting
+  account, use a host with a disk, such as an Oracle Cloud free VM, or a paid Render disk with `PAPER_FILE` on it.
+
+**Any container host:** `docker build -t nse-picker . && docker run -p 3000:3000 nse-picker`
+
+Before sharing a public link, read the SEBI note in the disclaimer. The app has no login, so anyone with the link
+can use the paper account.
 
 ## API
 

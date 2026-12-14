@@ -7,6 +7,32 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let scanData = null;
 let filter = 'ALL';
 
+// Plain #name hashes (e.g. #stock-RELIANCE, #paper) work everywhere, including embedded viewers.
+const stockHash = (sym) => `#stock-${encodeURIComponent(sym)}`;
+
+// In-page dialog (browser confirm/prompt are blocked in some embedded viewers).
+// Resolves to the input value (or '' without an input), or null when cancelled.
+function ask(message, { input, value = '', ok = 'OK' } = {}) {
+  return new Promise((resolve) => {
+    const d = document.createElement('div');
+    d.className = 'modal';
+    d.innerHTML = `<div class="dialog" role="dialog" aria-modal="true">
+      <p></p>${input ? '<label><span></span><input type="number" /></label>' : ''}
+      <div class="actions"><button class="btn ghost" data-a="cancel">Cancel</button><button class="btn" data-a="ok"></button></div></div>`;
+    $('p', d).textContent = message;
+    $('[data-a=ok]', d).textContent = ok;
+    if (input) { $('label span', d).textContent = input; $('input', d).value = value; }
+    const done = (v) => { d.remove(); resolve(v); };
+    d.addEventListener('click', (e) => {
+      if (e.target === d || e.target.dataset.a === 'cancel') done(null);
+      if (e.target.dataset.a === 'ok') done(input ? $('input', d).value : '');
+    });
+    d.addEventListener('keydown', (e) => e.key === 'Escape' && done(null));
+    document.body.appendChild(d);
+    (input ? $('input', d) : $('[data-a=ok]', d)).focus();
+  });
+}
+
 function toast(msg, isErr = false) {
   const t = $('#toast');
   t.textContent = msg;
@@ -20,7 +46,9 @@ async function postJSON(path, data = {}) {
   return getJSON(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 }
 
+// Standalone build: the whole API runs in the page (window.LOCAL_API).
 async function getJSON(path, opts) {
+  if (window.LOCAL_API) return window.LOCAL_API(path, opts);
   const res = await fetch(API + path, opts);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
@@ -75,7 +103,7 @@ function renderPicks() {
     $('.close', node).textContent = inr(p.quote.close);
     $('.sl', node).textContent = inr(p.tradePlan.stoploss);
     $('.tgt', node).textContent = inr(p.tradePlan.target1);
-    const go = () => (location.hash = `#/stock/${encodeURIComponent(p.symbol)}`);
+    const go = () => (location.hash = stockHash(p.symbol));
     node.addEventListener('click', go);
     node.addEventListener('keydown', (e) => e.key === 'Enter' && go());
     grid.appendChild(node);
@@ -94,7 +122,7 @@ async function showDetail(symbol) {
     a = await getJSON(`/api/analyze/${encodeURIComponent(symbol)}`);
   } catch (e) {
     el.innerHTML = `<button class="back">← Back to picks</button><p class="error">${esc(e.message)}</p>`;
-    $('.back', el).onclick = () => (location.hash = '');
+    $('.back', el).onclick = () => (location.hash = '#picks');
     return;
   }
   showDemoBanner(a.dataSource);
@@ -213,7 +241,7 @@ async function showDetail(symbol) {
       </section>
     </div>`;
   setRing($('.win .ring', el), a.winChancePct);
-  $('.back', el).onclick = () => history.length > 1 ? history.back() : (location.hash = '');
+  $('.back', el).onclick = () => history.length > 1 ? history.back() : (location.hash = '#picks');
   initPaperPanel(a);
 }
 
@@ -229,7 +257,7 @@ async function initPaperPanel(a) {
       virtual cash available ${inr(preview.cash)}` +
       (a.action !== 'BUY' ? `<br><span style="color:var(--warn)">Heads up: this stock has no fresh signal (${esc(a.action)}). Paper trading it tests a setup the strategy hasn't triggered.</span>` : '');
     buy.disabled = qty < 1 || preview.alreadyHeld;
-    if (preview.alreadyHeld) info.innerHTML = `You already hold ${esc(a.symbol)} in your paper portfolio. <a href="#/paper">View portfolio</a>`;
+    if (preview.alreadyHeld) info.innerHTML = `You already hold ${esc(a.symbol)} in your paper portfolio. <a href="#paper">View portfolio</a>`;
   };
   const load = async () => {
     try {
@@ -266,7 +294,7 @@ async function showPaper() {
       <div>
         <h2>Paper portfolio</h2>
         <p class="muted">Virtual money only - no real orders are placed. Started ${new Date(d.createdAt).toLocaleDateString('en-IN')} with ${inr(d.startingCapital)}.
-          Stoploss and target exits are checked against daily candles each time this page loads.</p>
+          Stoploss and target exits are checked against daily candles each time this page loads.${d.storage === 'account' ? ' Saved to your claude.ai account.' : d.storage === 'browser' ? ' Saved in this browser only.' : ''}</p>
       </div>
       <div class="filters"><button class="btn ghost" id="paperRefresh">↻ Refresh</button><button class="btn ghost" id="paperReset">Reset account</button></div>
     </div>
@@ -285,13 +313,13 @@ async function showPaper() {
       ${d.positions.length ? `<div class="table-wrap"><table>
         <thead><tr><th>Stock</th><th>Qty</th><th>Entry</th><th>LTP</th><th>Stoploss</th><th>Target</th><th>P&amp;L</th><th>Strategy</th><th>Opened</th><th></th></tr></thead>
         <tbody>${d.positions.map((p) => `<tr>
-          <td><a href="#/stock/${encodeURIComponent(p.symbol)}">${esc(p.symbol)}</a></td><td>${p.qty}</td><td>${inr(p.entry)}</td>
+          <td><a href="${stockHash(p.symbol)}">${esc(p.symbol)}</a></td><td>${p.qty}</td><td>${inr(p.entry)}</td>
           <td>${inr(p.lastPrice)}</td><td class="neg">${inr(p.stoploss)}</td><td class="pos">${inr(p.target)}</td>
           <td class="${cls(p.pnl)}">${signed(p.pnl)}<br><small>${pct(p.pnlPct)}</small></td>
           <td style="text-align:left">${esc(p.strategy || '–')}<br><small class="muted">${p.winChancePct ?? '–'}% win chance</small></td>
           <td>${esc(p.entryDate)}</td>
           <td><button class="btn danger" data-close="${p.id}">Exit</button></td></tr>`).join('')}
-        </tbody></table></div>` : '<p class="muted">No open positions. Open a stock from <a href="#/" style="color:var(--accent)">Top picks</a> and use "Buy (paper)".</p>'}
+        </tbody></table></div>` : '<p class="muted">No open positions. Open a stock from <a href="#picks" style="color:var(--accent)">Top picks</a> and use "Buy (paper)".</p>'}
     </section>
 
     <section class="panel">
@@ -309,13 +337,13 @@ async function showPaper() {
 
   $('#paperRefresh').onclick = showPaper;
   $('#paperReset').onclick = async () => {
-    const cap = prompt('Reset the paper account. All positions and history will be deleted.\nStarting capital (₹):', '1000000');
+    const cap = await ask('Reset the paper account? All positions and history will be deleted.', { input: 'Starting capital (₹)', value: '1000000', ok: 'Reset' });
     if (cap == null) return;
     try { await postJSON('/api/paper/reset', { capital: Number(cap) }); toast('Paper account reset'); showPaper(); }
     catch (e) { toast(e.message, true); }
   };
   el.querySelectorAll('[data-close]').forEach((b) => (b.onclick = async () => {
-    if (!confirm('Exit this paper position at the latest price?')) return;
+    if (await ask('Exit this paper position at the latest price?', { ok: 'Exit' }) == null) return;
     b.disabled = true;
     try {
       const { trade } = await postJSON(`/api/paper/positions/${b.dataset.close}/close`);
@@ -344,8 +372,8 @@ function chartSVG(a) {
 
 // ---------- Routing & wiring ----------
 function route() {
-  const m = location.hash.match(/^#\/stock\/(.+)$/);
-  const view = m ? 'detail' : location.hash === '#/paper' ? 'paper' : 'picks';
+  const m = location.hash.match(/^#(?:stock-|\/stock\/)(.+)$/);
+  const view = m ? 'detail' : /^#\/?paper$/.test(location.hash) ? 'paper' : 'picks';
   $('#picksSection').hidden = view !== 'picks';
   $('#detail').hidden = view !== 'detail';
   $('#paperSection').hidden = view !== 'paper';
@@ -358,7 +386,7 @@ function route() {
 $('#searchForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const sym = $('#symbolInput').value.trim().toUpperCase().replace(/\.NS$/, '');
-  if (sym) { location.hash = `#/stock/${encodeURIComponent(sym)}`; $('#symbolInput').value = ''; }
+  if (sym) { location.hash = stockHash(sym); $('#symbolInput').value = ''; }
 });
 document.querySelectorAll('.chip[data-filter]').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.chip[data-filter]').forEach((c) => c.classList.remove('active'));
@@ -374,4 +402,4 @@ getJSON('/api/stocks').then((list) => {
 }).catch(() => {});
 route();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if (!window.LOCAL_API && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

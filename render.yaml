@@ -1,0 +1,14 @@
+# One-click deploy on Render (free plan): Dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: nse-strategy-picker
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATA_SOURCE
+        value: auto          # live Yahoo Finance prices, demo data if unreachable
+      - key: NODE_VERSION
+        value: "22"
